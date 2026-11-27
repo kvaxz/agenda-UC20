@@ -12,22 +12,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 avisar($u['ativo'] ? 'Usuário desativado.' : 'Usuário reativado.');
             }
         }
-    } elseif ($acao === 'categoria') {
-        foreach (listarTodasCategorias() as $c) {
-            if ($c['id'] === $id) {
-                atualizarItem('categorias', $id, ['ativa' => !$c['ativa']]);
-                avisar($c['ativa'] ? 'Categoria desativada.' : 'Categoria reativada.');
-            }
-        }
-    } elseif ($acao === 'nova-categoria') {
-        $nome = trim($_POST['nome'] ?? '');
-        $existe = array_filter(listarTodasCategorias(), fn($c) => strcasecmp($c['nome'], $nome) === 0);
-        if (strlen($nome) < 3 || $existe) {
-            avisar('Informe um nome novo com ao menos 3 caracteres.', 'erro');
-        } else {
-            criarCategoria($nome);
-            avisar('Categoria criada.');
-        }
     } elseif ($acao === 'destacar') {
         $evento = buscarEvento($id);
         if ($evento && $evento['status'] === 'aprovado') {
@@ -83,27 +67,7 @@ cabecalho('Painel do administrador', '../');
         <?php endforeach; ?>
     </div>
 
-    <div class="secao-topo"><h2>Categorias</h2></div>
-    <form class="nova-categoria" method="post">
-        <input type="hidden" name="acao" value="nova-categoria">
-        <input name="nome" placeholder="Nova categoria" aria-label="Nova categoria">
-        <button class="botao escuro">Adicionar</button>
-    </form>
-    <div class="lista">
-        <?php foreach (listarTodasCategorias() as $c): ?>
-            <div class="linha">
-                <div class="<?= $c['ativa'] ? '' : 'inativo' ?>">
-                    <h3><?= e($c['nome']) ?></h3>
-                    <p><?= $c['ativa'] ? 'Ativa' : 'Desativada' ?></p>
-                </div>
-                <form method="post">
-                    <input type="hidden" name="acao" value="categoria">
-                    <input type="hidden" name="id" value="<?= $c['id'] ?>">
-                    <button class="botao claro pequeno"><?= $c['ativa'] ? 'Desativar' : 'Reativar' ?></button>
-                </form>
-            </div>
-        <?php endforeach; ?>
-    </div>
+    <div class="secao-topo"><h2>Categorias</h2><a class="botao claro pequeno" href="categorias.php">Gerenciar categorias</a></div>
 
     <div class="secao-topo"><h2>Todos os eventos</h2></div>
     <div class="lista">
