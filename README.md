@@ -36,7 +36,7 @@ Novas contas podem ser criadas na página de cadastro.
 ## Estrutura
 
 - `index.php`, `eventos.php`, `evento.php`: área pública.
-- `login.php`, `cadastro.php`, `conta.php`, `sair.php`: acesso.
+- `login.php`, `conta.php`, `sair.php`: acesso (toda conta criada pelo site é de organizador, e os curadores são cadastrados pelo administrador).
 - `organizador/`, `curador/`, `admin/`: painéis de cada perfil.
 - `inc/`: acesso ao banco (`conexao.php` e `dados.php`), regras de negócio (`regras.php`) e peças da interface (`ui.php`).
 - `banco/`: modelagem (`banco1.md`) e script SQL (`banco2.sql`).

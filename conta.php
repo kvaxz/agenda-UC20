@@ -5,12 +5,11 @@ if ($logado = usuarioAtual()) {
     exit;
 }
 $erros = [];
-$v = ['nome' => '', 'email' => '', 'perfil' => 'organizador'];
+$v = ['nome' => '', 'email' => ''];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $v['nome'] = trim($_POST['nome'] ?? '');
     $v['email'] = trim($_POST['email'] ?? '');
-    $v['perfil'] = $_POST['perfil'] ?? '';
     $senha = $_POST['senha'] ?? '';
     $confirma = $_POST['confirma'] ?? '';
     if ($v['nome'] === '') {
@@ -21,9 +20,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif (buscarUsuarioPorEmail($v['email'])) {
         $erros['email'] = 'Este e-mail já tem conta.';
     }
-    if (!isset(ROTULOS_PERFIL[$v['perfil']])) {
-        $erros['perfil'] = 'Escolha um perfil.';
-    }
     if (strlen($senha) < 6) {
         $erros['senha'] = 'A senha precisa ter ao menos 6 caracteres.';
     }
@@ -31,9 +27,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $erros['confirma'] = 'As senhas não conferem.';
     }
     if (!$erros) {
-        $_SESSION['usuarioId'] = criarUsuario($v['nome'], $v['email'], $senha, $v['perfil']);
+        $_SESSION['usuarioId'] = criarUsuario($v['nome'], $v['email'], $senha, 'organizador');
         avisar('Conta criada com sucesso.');
-        header('Location: ' . PAINEIS[$v['perfil']]);
+        header('Location: ' . PAINEIS['organizador']);
         exit;
     }
 }
@@ -42,17 +38,9 @@ cabecalho('Criar conta');
 <main class="formulario">
     <form method="post" novalidate>
         <h1>Criar conta</h1>
+        <p style="margin-bottom:1rem;color:var(--suave)">Conta de organizador, para cadastrar eventos. Contas de curador são criadas pelo administrador.</p>
         <?= campoTexto('nome', 'Nome', $v['nome'], $erros) ?>
         <?= campoTexto('email', 'E-mail', $v['email'], $erros, 'email') ?>
-        <div class="campo">
-            <label for="perfil">Perfil</label>
-            <select id="perfil" name="perfil">
-                <?php foreach (ROTULOS_PERFIL as $chave => $rotulo): ?>
-                    <option value="<?= $chave ?>" <?= $v['perfil'] === $chave ? 'selected' : '' ?>><?= e($rotulo) ?></option>
-                <?php endforeach; ?>
-            </select>
-            <span class="erro"><?= e($erros['perfil'] ?? '') ?></span>
-        </div>
         <?= campoTexto('senha', 'Senha', '', $erros, 'password') ?>
         <?= campoTexto('confirma', 'Confirmar senha', '', $erros, 'password') ?>
         <button class="botao escuro">Criar conta</button>
