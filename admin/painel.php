@@ -46,7 +46,7 @@ cabecalho('Painel do administrador', '../');
         <div class="numero"><b><?= $contagem['reprovado'] ?? 0 ?></b>Eventos reprovados</div>
     </div>
 
-    <div class="secao-topo"><h2>Usuários</h2></div>
+    <div class="secao-topo"><h2>Usuários</h2><a class="botao claro pequeno" href="curadores.php">Gerenciar curadores</a></div>
     <div class="lista">
         <?php foreach ($usuarios as $u): ?>
             <div class="linha">
