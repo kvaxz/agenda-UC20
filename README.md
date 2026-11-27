@@ -8,12 +8,13 @@ Plataforma que reúne os eventos culturais de Campo Grande. Os organizadores cad
 
 ## Como rodar
 
-1. Instale o PHP.
-2. Abra o terminal na pasta do projeto.
-3. Rode `php -S localhost:8000`.
-4. Abra `http://localhost:8000` no navegador.
+1. Instale o PHP (com a extensão `pdo_mysql`) e o MySQL, ou use o XAMPP.
+2. Importe o arquivo `banco/banco2.sql` no MySQL (phpMyAdmin, aba Importar). Ele cria o banco `agenda_cultural` com as tabelas e os dados iniciais.
+3. Se o seu MySQL tiver senha no usuário `root`, ajuste os dados no topo de `inc/conexao.php`.
+4. Abra o terminal na pasta do projeto e rode `php -S localhost:8000`.
+5. Abra `http://localhost:8000` no navegador.
 
-Os dados ficam salvos em `inc/dados.json`. Para voltar ao começo, apague esse arquivo.
+Para voltar os dados ao começo, importe o `banco/banco2.sql` de novo (ele apaga e recria as tabelas).
 
 ## Contas
 
@@ -37,6 +38,7 @@ Novas contas podem ser criadas na página de cadastro.
 - `index.php`, `eventos.php`, `evento.php`: área pública.
 - `login.php`, `cadastro.php`, `conta.php`, `sair.php`: acesso.
 - `organizador/`, `curador/`, `admin/`: painéis de cada perfil.
-- `inc/`: dados (`seed.php`, `dados.php`, `dados.json`), regras de negócio (`regras.php`) e peças da interface (`ui.php`).
+- `inc/`: acesso ao banco (`conexao.php` e `dados.php`), regras de negócio (`regras.php`) e peças da interface (`ui.php`).
+- `banco/`: modelagem (`banco1.md`) e script SQL (`banco2.sql`).
 - `css/`: estilos.
 - `img/`: imagens dos eventos.

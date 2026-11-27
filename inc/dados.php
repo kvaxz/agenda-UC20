@@ -1,101 +1,123 @@
 <?php
+date_default_timezone_set('America/Campo_Grande');
 session_start();
-require __DIR__ . '/seed.php';
+require __DIR__ . '/conexao.php';
 require __DIR__ . '/regras.php';
 
-const ARQUIVO_DADOS = __DIR__ . '/dados.json';
+const COLUNAS = [
+    'usuarios' => ['nome' => 'nome', 'email' => 'email', 'perfil' => 'perfil', 'ativo' => 'ativo'],
+    'categorias' => ['nome' => 'nome', 'ativa' => 'ativa'],
+    'eventos' => ['status' => 'status', 'motivo' => 'motivo_reprovacao', 'curadorId' => 'curador_id', 'destaque' => 'destaque'],
+];
 
-function carregarDados()
+function atualizarItem($tabela, $id, $campos)
 {
-    if (is_file(ARQUIVO_DADOS)) {
-        $dados = json_decode(file_get_contents(ARQUIVO_DADOS), true);
-        if (is_array($dados)) {
-            return $dados;
+    $trechos = [];
+    $valores = [];
+    foreach ($campos as $campo => $valor) {
+        if (!isset(COLUNAS[$tabela][$campo])) {
+            throw new InvalidArgumentException("Campo inválido: $tabela.$campo");
         }
+        $trechos[] = '`' . COLUNAS[$tabela][$campo] . '` = ?';
+        $valores[] = is_bool($valor) ? (int) $valor : $valor;
     }
-    $dados = criarDadosIniciais();
-    salvarDados($dados);
-    return $dados;
+    $valores[] = (int) $id;
+    conectar()->prepare("UPDATE $tabela SET " . implode(', ', $trechos) . ' WHERE id = ?')->execute($valores);
 }
 
-function salvarDados($dados)
+function removerItem($tabela, $id)
 {
-    file_put_contents(ARQUIVO_DADOS, json_encode($dados, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT), LOCK_EX);
-}
-
-function proximoId($lista)
-{
-    return $lista ? max(array_column($lista, 'id')) + 1 : 1;
-}
-
-function atualizarItem($chave, $id, $campos)
-{
-    $dados = carregarDados();
-    foreach ($dados[$chave] as $i => $item) {
-        if ($item['id'] === (int) $id) {
-            $dados[$chave][$i] = array_merge($item, $campos);
-        }
+    if (!isset(COLUNAS[$tabela])) {
+        throw new InvalidArgumentException("Tabela inválida: $tabela");
     }
-    salvarDados($dados);
+    conectar()->prepare("DELETE FROM $tabela WHERE id = ?")->execute([(int) $id]);
 }
 
-function removerItem($chave, $id)
+function categoriaDoBanco($linha)
 {
-    $dados = carregarDados();
-    $dados[$chave] = array_values(array_filter($dados[$chave], fn($item) => $item['id'] !== (int) $id));
-    salvarDados($dados);
+    return ['id' => (int) $linha['id'], 'nome' => $linha['nome'], 'ativa' => (bool) $linha['ativa']];
 }
 
 function listarCategorias()
 {
-    return array_values(array_filter(carregarDados()['categorias'], fn($c) => $c['ativa']));
+    $consulta = conectar()->query('SELECT * FROM categorias WHERE ativa = 1 ORDER BY id');
+    return array_map('categoriaDoBanco', $consulta->fetchAll());
 }
 
 function listarTodasCategorias()
 {
-    return carregarDados()['categorias'];
+    $consulta = conectar()->query('SELECT * FROM categorias ORDER BY id');
+    return array_map('categoriaDoBanco', $consulta->fetchAll());
 }
 
 function nomeDaCategoria($id)
 {
-    foreach (carregarDados()['categorias'] as $categoria) {
-        if ($categoria['id'] === $id) {
-            return $categoria['nome'];
-        }
-    }
-    return '';
+    $consulta = conectar()->prepare('SELECT nome FROM categorias WHERE id = ?');
+    $consulta->execute([(int) $id]);
+    return $consulta->fetchColumn() ?: '';
 }
 
 function criarCategoria($nome)
 {
-    $dados = carregarDados();
-    $dados['categorias'][] = ['id' => proximoId($dados['categorias']), 'nome' => $nome, 'ativa' => true];
-    salvarDados($dados);
+    conectar()->prepare('INSERT INTO categorias (nome, ativa) VALUES (?, 1)')->execute([$nome]);
+}
+
+function eventoDoBanco($linha)
+{
+    return [
+        'id' => (int) $linha['id'],
+        'organizadorId' => (int) $linha['organizador_id'],
+        'categoriaId' => (int) $linha['categoria_id'],
+        'curadorId' => $linha['curador_id'] === null ? null : (int) $linha['curador_id'],
+        'status' => $linha['status'],
+        'motivo' => $linha['motivo_reprovacao'],
+        'destaque' => (bool) $linha['destaque'],
+        'nome' => $linha['nome'],
+        'descricao' => $linha['descricao'],
+        'inicio' => strtotime($linha['inicio']),
+        'fim' => strtotime($linha['fim']),
+        'local' => $linha['local'],
+        'endereco' => $linha['endereco'],
+        'imagens' => $linha['arquivos'] ? explode('|', $linha['arquivos']) : [],
+        'ingresso' => ['tipo' => $linha['ingresso_tipo'], 'valor' => (float) $linha['ingresso_valor']],
+    ];
+}
+
+function consultarEventos($condicao, $parametros, $ordem)
+{
+    $sql = "SELECT e.*, GROUP_CONCAT(i.arquivo ORDER BY i.ordem SEPARATOR '|') AS arquivos
+            FROM eventos e
+            LEFT JOIN imagens i ON i.evento_id = e.id
+            $condicao
+            GROUP BY e.id
+            ORDER BY $ordem";
+    $consulta = conectar()->prepare($sql);
+    $consulta->execute($parametros);
+    return array_map('eventoDoBanco', $consulta->fetchAll());
 }
 
 function listarEventosPublicos($filtros = [])
 {
-    $busca = $filtros['busca'] ?? '';
-    $categoria = (int) ($filtros['categoria'] ?? 0);
-    $data = $filtros['data'] ?? '';
+    $condicoes = ["e.status = 'aprovado'", 'e.fim >= ?'];
+    $parametros = [date('Y-m-d H:i:s')];
 
-    $lista = array_filter(carregarDados()['eventos'], function ($e) use ($busca, $categoria, $data) {
-        if (!eventoEhPublico($e)) {
-            return false;
-        }
-        if ($busca !== '' && stripos($e['nome'], $busca) === false) {
-            return false;
-        }
-        if ($categoria && $e['categoriaId'] !== $categoria) {
-            return false;
-        }
-        if ($data !== '' && !(date('Y-m-d', $e['inicio']) <= $data && date('Y-m-d', $e['fim']) >= $data)) {
-            return false;
-        }
-        return true;
-    });
-    usort($lista, fn($a, $b) => $a['inicio'] <=> $b['inicio']);
-    return $lista;
+    $busca = trim($filtros['busca'] ?? '');
+    if ($busca !== '') {
+        $condicoes[] = 'e.nome LIKE ?';
+        $parametros[] = '%' . $busca . '%';
+    }
+    $categoria = (int) ($filtros['categoria'] ?? 0);
+    if ($categoria) {
+        $condicoes[] = 'e.categoria_id = ?';
+        $parametros[] = $categoria;
+    }
+    $data = $filtros['data'] ?? '';
+    if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $data)) {
+        $condicoes[] = 'DATE(e.inicio) <= ? AND DATE(e.fim) >= ?';
+        $parametros[] = $data;
+        $parametros[] = $data;
+    }
+    return consultarEventos('WHERE ' . implode(' AND ', $condicoes), $parametros, 'e.inicio');
 }
 
 function listarDestaques()
@@ -111,44 +133,68 @@ function listarEventosDaSemana()
 
 function listarTodosEventos()
 {
-    $lista = carregarDados()['eventos'];
-    usort($lista, fn($a, $b) => $b['id'] <=> $a['id']);
-    return $lista;
+    return consultarEventos('', [], 'e.id DESC');
 }
 
 function eventosDoOrganizador($usuarioId)
 {
-    return array_values(array_filter(listarTodosEventos(), fn($e) => $e['organizadorId'] === $usuarioId));
+    return consultarEventos('WHERE e.organizador_id = ?', [(int) $usuarioId], 'e.id DESC');
 }
 
 function eventosPorStatus($status)
 {
-    $lista = array_values(array_filter(listarTodosEventos(), fn($e) => $e['status'] === $status));
-    usort($lista, fn($a, $b) => $a['inicio'] <=> $b['inicio']);
-    return $lista;
+    return consultarEventos('WHERE e.status = ?', [$status], 'e.inicio');
 }
 
 function buscarEvento($id)
 {
-    foreach (carregarDados()['eventos'] as $evento) {
-        if ($evento['id'] === (int) $id) {
-            return $evento;
-        }
-    }
-    return null;
+    $lista = consultarEventos('WHERE e.id = ?', [(int) $id], 'e.id');
+    return $lista[0] ?? null;
 }
 
 function salvarEvento($campos, $id = 0)
 {
-    if ($id) {
-        atualizarItem('eventos', $id, $campos);
-        return $id;
+    $valores = [
+        'organizador_id' => $campos['organizadorId'],
+        'categoria_id' => $campos['categoriaId'],
+        'curador_id' => $campos['curadorId'] ?? null,
+        'nome' => $campos['nome'],
+        'descricao' => $campos['descricao'],
+        'inicio' => date('Y-m-d H:i:s', $campos['inicio']),
+        'fim' => date('Y-m-d H:i:s', $campos['fim']),
+        'local' => $campos['local'],
+        'endereco' => $campos['endereco'],
+        'ingresso_tipo' => $campos['ingresso']['tipo'],
+        'ingresso_valor' => $campos['ingresso']['valor'],
+        'status' => $campos['status'],
+        'motivo_reprovacao' => $campos['motivo'],
+        'destaque' => (int) $campos['destaque'],
+    ];
+
+    $pdo = conectar();
+    $pdo->beginTransaction();
+    try {
+        if ($id) {
+            $trechos = implode(', ', array_map(fn($coluna) => "`$coluna` = ?", array_keys($valores)));
+            $pdo->prepare("UPDATE eventos SET $trechos WHERE id = ?")->execute([...array_values($valores), (int) $id]);
+        } else {
+            $colunas = implode(', ', array_map(fn($coluna) => "`$coluna`", array_keys($valores)));
+            $marcas = implode(', ', array_fill(0, count($valores), '?'));
+            $pdo->prepare("INSERT INTO eventos ($colunas) VALUES ($marcas)")->execute(array_values($valores));
+            $id = (int) $pdo->lastInsertId();
+        }
+
+        $pdo->prepare('DELETE FROM imagens WHERE evento_id = ?')->execute([$id]);
+        $inserir = $pdo->prepare('INSERT INTO imagens (evento_id, arquivo, ordem) VALUES (?, ?, ?)');
+        foreach (array_values($campos['imagens']) as $posicao => $arquivo) {
+            $inserir->execute([$id, $arquivo, $posicao + 1]);
+        }
+        $pdo->commit();
+    } catch (Throwable $erro) {
+        $pdo->rollBack();
+        throw $erro;
     }
-    $dados = carregarDados();
-    $campos['id'] = proximoId($dados['eventos']);
-    $dados['eventos'][] = $campos;
-    salvarDados($dados);
-    return $campos['id'];
+    return (int) $id;
 }
 
 function salvarImagens($arquivos)
@@ -171,38 +217,44 @@ function salvarImagens($arquivos)
     return $salvas;
 }
 
+function usuarioDoBanco($linha)
+{
+    return [
+        'id' => (int) $linha['id'],
+        'nome' => $linha['nome'],
+        'email' => $linha['email'],
+        'senha' => $linha['senha'],
+        'perfil' => $linha['perfil'],
+        'ativo' => (bool) $linha['ativo'],
+    ];
+}
+
 function listarUsuarios()
 {
-    return carregarDados()['usuarios'];
+    $consulta = conectar()->query('SELECT * FROM usuarios ORDER BY id');
+    return array_map('usuarioDoBanco', $consulta->fetchAll());
 }
 
 function nomeDoUsuario($id)
 {
-    foreach (carregarDados()['usuarios'] as $usuario) {
-        if ($usuario['id'] === $id) {
-            return $usuario['nome'];
-        }
-    }
-    return 'Agenda Cultural CG';
+    $consulta = conectar()->prepare('SELECT nome FROM usuarios WHERE id = ?');
+    $consulta->execute([(int) $id]);
+    return $consulta->fetchColumn() ?: 'Agenda Cultural CG';
 }
 
 function buscarUsuarioPorEmail($email)
 {
-    foreach (carregarDados()['usuarios'] as $usuario) {
-        if (strcasecmp($usuario['email'], $email) === 0) {
-            return $usuario;
-        }
-    }
-    return null;
+    $consulta = conectar()->prepare('SELECT * FROM usuarios WHERE email = ?');
+    $consulta->execute([$email]);
+    $linha = $consulta->fetch();
+    return $linha ? usuarioDoBanco($linha) : null;
 }
 
 function criarUsuario($nome, $email, $senha, $perfil)
 {
-    $dados = carregarDados();
-    $id = proximoId($dados['usuarios']);
-    $dados['usuarios'][] = ['id' => $id, 'nome' => $nome, 'email' => $email, 'senha' => password_hash($senha, PASSWORD_DEFAULT), 'perfil' => $perfil, 'ativo' => true];
-    salvarDados($dados);
-    return $id;
+    $consulta = conectar()->prepare('INSERT INTO usuarios (nome, email, senha, perfil, ativo) VALUES (?, ?, ?, ?, 1)');
+    $consulta->execute([$nome, $email, password_hash($senha, PASSWORD_DEFAULT), $perfil]);
+    return (int) conectar()->lastInsertId();
 }
 
 function fazerLogin($email, $senha)
@@ -217,12 +269,13 @@ function fazerLogin($email, $senha)
 function usuarioAtual()
 {
     $id = $_SESSION['usuarioId'] ?? null;
-    foreach (carregarDados()['usuarios'] as $usuario) {
-        if ($usuario['id'] === $id && $usuario['ativo']) {
-            return $usuario;
-        }
+    if (!$id) {
+        return null;
     }
-    return null;
+    $consulta = conectar()->prepare('SELECT * FROM usuarios WHERE id = ? AND ativo = 1');
+    $consulta->execute([(int) $id]);
+    $linha = $consulta->fetch();
+    return $linha ? usuarioDoBanco($linha) : null;
 }
 
 function exigirPerfil($perfil)

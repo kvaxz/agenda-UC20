@@ -1,20 +1,20 @@
 <?php
 require __DIR__ . '/../inc/ui.php';
-exigirPerfil('curador');
+$curador = exigirPerfil('curador');
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $evento = buscarEvento($_POST['id'] ?? 0);
     $acao = $_POST['acao'] ?? '';
     if ($evento && $evento['status'] === 'pendente') {
         if ($acao === 'aprovar') {
-            atualizarItem('eventos', $evento['id'], ['status' => 'aprovado', 'motivo' => null]);
+            atualizarItem('eventos', $evento['id'], ['status' => 'aprovado', 'motivo' => null, 'curadorId' => $curador['id']]);
             avisar('Evento aprovado e publicado na agenda.');
         } elseif ($acao === 'reprovar') {
             $motivo = trim($_POST['motivo'] ?? '');
             if (strlen($motivo) < 10) {
                 avisar('Explique o motivo da reprovação com pelo menos 10 caracteres.', 'erro');
             } else {
-                atualizarItem('eventos', $evento['id'], ['status' => 'reprovado', 'motivo' => $motivo]);
+                atualizarItem('eventos', $evento['id'], ['status' => 'reprovado', 'motivo' => $motivo, 'curadorId' => $curador['id']]);
                 avisar('Evento reprovado.');
             }
         }
