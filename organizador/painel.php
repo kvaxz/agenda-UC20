@@ -42,7 +42,7 @@ cabecalho('Painel do organizador', '../');
                 </div>
                 <div class="acoes">
                     <a class="botao claro pequeno" href="../evento.php?id=<?= $evento['id'] ?>">Ver</a>
-                    <a class="botao claro pequeno" href="evento.php?id=<?= $evento['id'] ?>">Editar</a>
+                    <a class="botao claro pequeno" href="evento.php?id=<?= $evento['id'] ?>"><?= $evento['status'] === 'reprovado' ? 'Corrigir e reenviar' : 'Editar' ?></a>
                     <form method="post" onsubmit="return confirm('Excluir este evento?')">
                         <input type="hidden" name="acao" value="excluir">
                         <input type="hidden" name="id" value="<?= $evento['id'] ?>">
