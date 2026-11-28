@@ -18,6 +18,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             atualizarItem('eventos', $id, ['destaque' => !$evento['destaque']]);
             avisar($evento['destaque'] ? 'Destaque removido.' : 'Evento destacado na home.');
         }
+    } elseif ($acao === 'aprovar' || $acao === 'reprovar') {
+        $evento = buscarEvento($id);
+        $motivo = trim($_POST['motivo'] ?? '');
+        if ($evento && $evento['status'] === 'pendente') {
+            if ($acao === 'aprovar') {
+                atualizarItem('eventos', $id, ['status' => 'aprovado', 'motivo' => null, 'curadorId' => $usuario['id']]);
+                avisar('Evento aprovado e publicado na agenda.');
+            } elseif (strlen($motivo) < 10) {
+                avisar('Explique o motivo da reprovação com pelo menos 10 caracteres.', 'erro');
+            } else {
+                atualizarItem('eventos', $id, ['status' => 'reprovado', 'motivo' => $motivo, 'curadorId' => $usuario['id']]);
+                avisar('Evento reprovado.');
+            }
+        }
     } elseif ($acao === 'excluir') {
         removerItem('eventos', $id);
         avisar('Evento excluído.');
@@ -79,6 +93,19 @@ cabecalho('Painel do administrador', '../');
                 </div>
                 <div class="acoes">
                     <a class="botao claro pequeno" href="../evento.php?id=<?= $evento['id'] ?>">Ver</a>
+                    <?php if ($evento['status'] === 'pendente'): ?>
+                        <form method="post">
+                            <input type="hidden" name="acao" value="aprovar">
+                            <input type="hidden" name="id" value="<?= $evento['id'] ?>">
+                            <button class="botao pequeno">Aprovar</button>
+                        </form>
+                        <form class="nova-categoria" method="post">
+                            <input type="hidden" name="acao" value="reprovar">
+                            <input type="hidden" name="id" value="<?= $evento['id'] ?>">
+                            <input name="motivo" placeholder="Motivo da reprovação" aria-label="Motivo da reprovação" required>
+                            <button class="botao perigo pequeno">Reprovar</button>
+                        </form>
+                    <?php endif; ?>
                     <?php if ($evento['status'] === 'aprovado'): ?>
                         <form method="post">
                             <input type="hidden" name="acao" value="destacar">
